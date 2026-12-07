@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snap Pick</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: loud, quick TV game show. IDEA: a buzzer desk with two lit picture panels.
+   PICTURE: the two big picture cards. COLOUR: sunflower ground, teal left, coral right, ink.
+   TYPE: Baloo 2 titles, Nunito body. LAYOUT: one centred column, cards side by side. */
+:root{color-scheme:light dark;--bg:light-dark(#ffcf2e,#15120a);--panel:light-dark(#fff8e1,#231e12);--ink:light-dark(#1b1608,#fff3cf);--mute:light-dark(#5c4d1e,#c9b98a);--line:light-dark(#1b1608,#4a3f22);--a:#00968f;--b:#f2493d;--ok:#13895b;--bad:#d2352a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+h1,h2,h3{font-family:"Baloo 2",system-ui,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+button,input{font:inherit}
+.wrap{max-width:580px;margin:0 auto;padding:clamp(18px,4vw,40px) 16px 48px}
+.btn{min-height:48px;padding:10px 20px;border:3px solid var(--line);border-radius:14px;background:var(--ink);color:var(--bg);font-weight:800;cursor:pointer;box-shadow:0 4px 0 var(--line)}
+.btn.alt{background:var(--panel);color:var(--ink)}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn:focus-visible,input:focus-visible,.pick:focus-visible{outline:3px solid var(--a);outline-offset:3px}
+.box{background:var(--panel);border:3px solid var(--line);border-radius:20px;padding:18px}
+.muted{color:var(--mute);font-size:14px}
+.err{color:var(--bad);font-weight:800;min-height:1.5em;font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.hide{display:none!important}
+svg text{font-family:"Baloo 2","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="gA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22c3b9"/><stop offset="1" stop-color="#00786f"/></linearGradient>
+<linearGradient id="gB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a60"/><stop offset="1" stop-color="#c92e24"/></linearGradient>
+</defs></svg>
+<div class="wrap">
+
+<style>
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}
+.logo{font-size:clamp(34px,8vw,52px)}
+.chip{font-weight:800;border:3px solid var(--line);border-radius:999px;padding:4px 12px;background:var(--panel);font-size:14px;white-space:nowrap}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(10px,3vw,18px)}
+.pick{display:block;padding:0;border:3px solid var(--line);border-radius:22px;background:none;cursor:pointer;overflow:hidden;box-shadow:0 6px 0 var(--line);transition:transform .08s}
+.pick svg{display:block;width:100%;height:auto}
+.pick:active{transform:translateY(4px);box-shadow:0 2px 0 var(--line)}
+.pick:disabled{cursor:default}
+input[type=text]{width:100%;min-height:50px;font-size:18px;padding:10px 14px;border:3px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);font-weight:700}
+</style>
+<header class="top"><h1 class="logo">Snap Pick</h1><span class="chip hide" id="codeChip"></span></header>
+
+<style>
+.rules{margin:18px 0 0;padding:0;list-style:none;display:grid;gap:6px;font-size:15px}
+.rules b{display:inline-block;min-width:3.2em}
+.split{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:end;margin-top:14px}
+.or{font-weight:800;color:var(--mute);padding-bottom:12px}
+@media(max-width:480px){.split{grid-template-columns:1fr}.or{padding:0;text-align:center}}
+</style>
+<section id="home">
+  <div class="pair" id="demo" aria-hidden="true"></div>
+  <div class="box" style="margin-top:22px">
+    <label for="nm"><b>Your name</b></label>
+    <input type="text" id="nm" maxlength="16" placeholder="e.g. Rafi" autocomplete="nickname">
+    <div class="split">
+      <button class="btn" id="mk">Create game</button>
+      <span class="or">or</span>
+      <div class="row" style="flex-wrap:nowrap"><input type="text" id="jc" maxlength="4" placeholder="CODE" style="text-transform:uppercase;letter-spacing:.1em"><button class="btn alt" id="jn">Join</button></div>
+    </div>
+    <p class="err" id="hErr"></p>
+    <ul class="rules">
+      <li><b>20</b> picture questions, <b>40 seconds</b> for the whole round</li>
+      <li><b>+3</b> right pick · <b>−2</b> wrong pick · <b>−1</b> skipped or unanswered</li>
+      <li><b>+1</b> per 4 seconds left if you finish all 20 early with at least 13 right</li>
+      <li>Watch out: some rounds have two right answers, some have none</li>
+    </ul>
+  </div>
+</section>
+
+<style>
+.code{font-size:clamp(56px,16vw,92px);letter-spacing:.08em;text-align:center}
+.plist{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.plist li{font-weight:800;border:2px solid var(--line);border-radius:999px;padding:4px 12px;background:var(--bg)}
+.plist li.me{background:var(--ink);color:var(--bg)}
+</style>
+<section id="lobby" class="hide">
+  <div class="box" style="text-align:center">
+    <p class="muted" style="margin:0">Game code</p>
+    <h2 class="code" id="lcode"></h2>
+    <p class="muted">Players open this same link, type their name and join with this code. Everyone needs internet.</p>
+  </div>
+  <div class="box" style="margin-top:16px">
+    <h3 id="lcount">Players</h3>
+    <ul class="plist" id="lplayers"></ul>
+  </div>
+  <div class="row" style="margin-top:18px;justify-content:space-between">
+    <button class="btn alt" data-leave>Leave</button>
+    <button class="btn" id="start">Start round</button>
+    <span class="muted" id="lwait">Waiting for the host to start…</span>
+  </div>
+  <p class="err" id="lErr"></p>
+</section>
+
+<style>
+.bar{height:16px;border:3px solid var(--line);border-radius:999px;overflow:hidden;background:var(--panel)}
+.bar i{display:block;height:100%;background:var(--ink);width:100%}
+.bar.low i{background:var(--bad)}
+.hud{display:flex;justify-content:space-between;align-items:baseline;margin:10px 0 14px;font-weight:800}
+.secs{font-family:"Baloo 2";font-size:30px;font-variant-numeric:tabular-nums}
+.qtext{font-size:clamp(26px,6.5vw,38px);margin:4px 0 18px;min-height:2.1em}
+.cd{position:fixed;inset:0;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 88%,transparent);font:800 140px "Baloo 2";z-index:5}
+.pop{animation:pop .25s ease-out}@keyframes pop{from{transform:scale(.94);opacity:.4}}
+</style>
+<section id="play" class="hide">
+  <div class="bar" id="bar"><i id="barFill"></i></div>
+  <div class="hud"><span id="qn">Question 1 / 20</span><span class="secs" id="secs">40.0</span></div>
+  <h2 class="qtext" id="qt"></h2>
+  <div class="pair" id="opts"></div>
+  <div class="row" style="justify-content:center;margin-top:22px"><button class="btn alt" id="skip">Skip (−1)</button></div>
+  <div class="cd hide" id="cd">3</div>
+</section>
+
+<style>
+.board{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.board li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--panel);border:3px solid var(--line);border-radius:16px;padding:10px 14px}
+.board .rk{font:800 24px "Baloo 2"}
+.board .nm{font-weight:800;font-size:18px;overflow-wrap:anywhere}
+.board .bd{font-size:13px;color:var(--mute)}
+.board .pts{font:800 30px "Baloo 2";font-variant-numeric:tabular-nums;white-space:nowrap}
+.board li.first{background:var(--ink);color:var(--bg)}.board li.first .bd{color:inherit;opacity:.75}
+.big{font:800 clamp(64px,18vw,104px)/1 "Baloo 2";text-align:center;margin:6px 0}
+.qa{margin-top:12px}
+.qa h4{margin:0 0 8px;font-size:16px}
+.qa .tag{font-size:12px;font-weight:800;border-radius:6px;padding:1px 6px;margin-left:6px;background:var(--bg);border:2px solid var(--line);white-space:nowrap}
+.ans{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;font-size:15px}
+.ans .p{font-weight:700;overflow-wrap:anywhere}
+.ans .v{white-space:nowrap}
+.d{font-weight:800;min-width:2.4em;text-align:right;font-variant-numeric:tabular-nums}
+.d.pos{color:var(--ok)}.d.neg{color:var(--bad)}.d.zero{color:var(--mute)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+</style>
+<section id="results" class="hide">
+  <div class="box" style="text-align:center" id="mine">
+    <p class="muted" style="margin:0">Your score</p>
+    <p class="big" id="myScore">0</p>
+    <p class="muted" id="myBd" style="margin:0"></p>
+  </div>
+  <div id="pending" style="margin-top:16px">
+    <div class="box"><h3 id="pTitle">Waiting for other players…</h3><ul class="plist" id="pList"></ul></div>
+  </div>
+  <div id="final" class="hide" style="margin-top:20px">
+    <h2 style="font-size:34px;margin-bottom:12px">Final scores</h2>
+    <ol class="board" id="board"></ol>
+    <h2 style="font-size:34px;margin:28px 0 4px">Everyone's answers</h2>
+    <p class="muted" style="margin:0">Teal = left picture, coral = right picture, as each player saw it shuffled.</p>
+    <div id="answers"></div>
+  </div>
+  <div class="row" style="margin-top:22px;justify-content:space-between">
+    <button class="btn alt" data-leave>Leave</button>
+    <button class="btn alt hide" id="reveal">Show results now</button>
+    <button class="btn hide" id="again">New round</button>
+  </div>
+  <p class="err" id="rErr"></p>
+</section>
+
+<p class="muted" id="status" style="margin-top:20px;text-align:center"></p>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TOTAL=20, TIME=40, PREFIX='snappick-v1-';
+// Question bank: "question|pictureA|labelA|pictureB|labelB" — in N the first option is right
+const parse=s=>s.trim().split('\n').map(l=>l.trim().split('|'));
+const N=parse(`
+Which animal can fly?|🦅|Eagle|🐘|Elephant
+Which one lives in water?|🐟|Fish|🐈|Cat
+Which has 8 legs?|🕷️|Spider|🐜|Ant
+Which one is a mammal?|🐋|Whale|🦈|Shark
+Which one is fastest?|🐆|Cheetah|🐢|Turtle
+Which one lays eggs?|🐔|Hen|🐄|Cow
+National animal of Bangladesh?|🐅|Bengal tiger|🦁|Lion
+Tallest animal?|🦒|Giraffe|🐎|Horse
+Which one is a bird?|🐧|Penguin|🦇|Bat
+Which animal gives us wool?|🐑|Sheep|🐖|Pig
+Which one has a trunk?|🐘|Elephant|🦏|Rhino
+Which animal hops?|🦘|Kangaroo|🐄|Cow
+Which one is an insect?|🐝|Bee|🕷️|Spider
+Which animal has stripes?|🦓|Zebra|🐘|Elephant
+Which one lives in the Arctic?|🐻‍❄️|Polar bear|🐪|Camel
+Largest animal ever?|🐋|Blue whale|🐘|Elephant
+Which animal has a shell?|🐢|Turtle|🐇|Rabbit
+Which one is a reptile?|🐊|Crocodile|🐸|Frog
+Which one makes a web?|🕷️|Spider|🐝|Bee
+Which animal says "moo"?|🐄|Cow|🐐|Goat
+Which one can change colour?|🦎|Chameleon|🐶|Dog
+Which bird can't fly?|🐧|Penguin|🦅|Eagle
+Which insect lives in a hive?|🐝|Bee|🐜|Ant
+Which one is awake at night?|🦉|Owl|🐓|Rooster
+Which animal eats meat?|🦁|Lion|🐄|Cow
+Which one is a sea animal?|🐙|Octopus|🐿️|Squirrel
+Which animal has 6 legs?|🐜|Ant|🕷️|Spider
+National bird of Bangladesh?|🐦|Doel|🦚|Peacock
+National fish of Bangladesh?|🐟|Hilsa|🦈|Shark
+King of the jungle?|🦁|Lion|🐒|Monkey
+Which one is a fruit?|🍎|Apple|🥕|Carrot
+Which is a vegetable?|🥦|Broccoli|🍌|Banana
+What do bees make?|🍯|Honey|🥛|Milk
+Which grows on a tree?|🥥|Coconut|🥔|Potato
+Which one is sour?|🍋|Lemon|🍬|Candy
+Which comes from a cow?|🥛|Milk|🍯|Honey
+Which one is made from potatoes?|🍟|Fries|🍞|Bread
+Which is a dairy product?|🧀|Cheese|🍞|Bread
+Which fruit is yellow when ripe?|🍌|Banana|🍇|Grapes
+National fruit of Bangladesh?|🍈|Jackfruit|🥭|Mango
+Popcorn is made from?|🌽|Corn|🍚|Rice
+Which one is spicy?|🌶️|Chilli|🍉|Watermelon
+Which one is a nut?|🌰|Chestnut|🍇|Grape
+Which fruit has seeds outside?|🍓|Strawberry|🍊|Orange
+Which fruit has spiky skin?|🍍|Pineapple|🍌|Banana
+Which is made from milk?|🧈|Butter|🍯|Honey
+Which one is a grain?|🍚|Rice|🥕|Carrot
+Which one is red inside?|🍉|Watermelon|🍌|Banana
+Which one is a citrus fruit?|🍊|Orange|🍎|Apple
+Which is a sweet dessert?|🍰|Cake|🧅|Onion
+Mishti doi is made from?|🥛|Milk|🍚|Rice
+Which one is a leafy vegetable?|🥬|Spinach|🍅|Tomato
+Capital of Bangladesh?|🏙️|Dhaka|🏖️|Cox's Bazar
+Longest sea beach in Bangladesh?|🏖️|Cox's Bazar|🏙️|Dhaka
+Capital of India?|🏛️|New Delhi|🎬|Mumbai
+Capital of Japan?|🗼|Tokyo|🏯|Osaka
+Eiffel Tower is in?|🇫🇷|Paris|🇺🇸|New York
+Biggest ocean?|🌊|Pacific|🌊|Atlantic
+Pyramids of Giza are in?|🇪🇬|Egypt|🇮🇳|India
+Which is a desert?|🏜️|Sahara|🌳|Amazon
+Tallest mountain on Earth?|🏔️|Everest|⛰️|Kilimanjaro
+River beside old Dhaka?|🌊|Buriganga|🌊|Thames
+Sundarbans is famous for?|🐅|Tigers|🐧|Penguins
+Currency of Bangladesh?|৳|Taka|$|Dollar
+Bangladesh is in which continent?|🌏|Asia|🌍|Africa
+Largest country by area?|🇷🇺|Russia|🇧🇩|Bangladesh
+Capital of the UK?|🇬🇧|London|🇫🇷|Paris
+Which is a continent?|🌍|Africa|🇧🇷|Brazil
+Which country is shaped like a boot?|🇮🇹|Italy|🇪🇸|Spain
+Statue of Liberty is in?|🗽|New York|🇬🇧|London
+Home of kangaroos?|🇦🇺|Australia|🇨🇦|Canada
+Victory Day of Bangladesh?|16|16 December|21|21 February
+Mother Language Day?|21|21 February|26|26 March
+Independence Day of Bangladesh?|26|26 March|16|16 December
+National language of Bangladesh?|অ|Bangla|A|English
+Which is the biggest planet?|🪐|Jupiter|🌍|Earth
+Which do you see in the night sky?|🌙|Moon|🌈|Rainbow
+Which is a planet?|🔴|Mars|⭐|Sirius
+Which planet do we live on?|🌍|Earth|🔴|Mars
+Planet closest to the Sun?|☿|Mercury|🪐|Saturn
+Which planet has famous rings?|🪐|Saturn|🔴|Mars
+The Sun is a…?|⭐|Star|🪐|Planet
+Water freezes into?|🧊|Ice|💨|Steam
+Boiling water turns into?|💨|Steam|🧊|Ice
+What sticks to a magnet?|🔩|Iron nail|🪵|Wood
+Gas we breathe in to live?|O₂|Oxygen|CO₂|Carbon dioxide
+Plants make food using?|☀️|Sunlight|🌙|Moonlight
+Which one is a liquid?|💧|Water|🪨|Rock
+Which gives light?|💡|Bulb|🪑|Chair
+Which floats on water?|🪵|Wood|🪨|Rock
+Which one is a solid?|🧱|Brick|💧|Water
+Rain falls from?|☁️|Clouds|🌙|Moon
+Which one is hotter?|☀️|Sun|🌙|Moon
+Planets in our solar system?|8|Eight|10|Ten
+Which needs electricity?|📺|TV|📖|Book
+The heart pumps?|🩸|Blood|💨|Air
+Which organ do you think with?|🧠|Brain|🫁|Lungs
+How many legs does a person have?|2|Two|4|Four
+What do you hear with?|👂|Ear|👃|Nose
+What do you smell with?|👃|Nose|👂|Ear
+Fingers on one hand?|5|Five|6|Six
+What do you see with?|👁️|Eye|👅|Tongue
+What do you taste with?|👅|Tongue|👂|Ear
+Teeth in an adult mouth?|32|Thirty-two|50|Fifty
+2 + 2 = ?|4|Four|5|Five
+10 − 3 = ?|7|Seven|6|Six
+3 × 3 = ?|9|Nine|6|Six
+12 ÷ 4 = ?|3|Three|4|Four
+7 + 8 = ?|15|Fifteen|14|Fourteen
+6 × 7 = ?|42|Forty-two|48|Forty-eight
+100 − 45 = ?|55|Fifty-five|65|Sixty-five
+Half of 50?|25|Twenty-five|20|Twenty
+9 × 9 = ?|81|Eighty-one|72|Seventy-two
+Which is bigger?|½|Half|¼|Quarter
+Minutes in an hour?|60|Sixty|100|Hundred
+Sides on a triangle?|3|Three|4|Four
+Shape with 4 equal sides?|⬛|Square|🔺|Triangle
+15 + 15 = ?|30|Thirty|25|Twenty-five
+Which is an odd number?|7|Seven|8|Eight
+One dozen = ?|12|Twelve|10|Ten
+Days in a week?|7|Seven|8|Eight
+Months in a year?|12|Twelve|10|Ten
+Days in a leap year?|366|366 days|365|365 days
+20% of 100?|20|Twenty|25|Twenty-five
+Which is smaller?|1|One|10|Ten
+Square root of 16?|4|Four|8|Eight
+Hours in a day?|24|Twenty-four|12|Twelve
+Which is a prime number?|7|Seven|9|Nine
+1000 grams = ?|1 kg|One kilo|10 kg|Ten kilos
+Seconds in a minute?|60|Sixty|100|Hundred
+Which is a musical instrument?|🎸|Guitar|🔨|Hammer
+What goes on your feet?|👟|Shoes|🧤|Gloves
+Colour of a clear sky?|🔵|Blue|🟤|Brown
+Which melts in the sun?|🍦|Ice cream|🪨|Rock
+Which do you write with?|✏️|Pencil|🥄|Spoon
+Which can you drink?|💧|Water|🧱|Brick
+Which day comes after Monday?|Tue|Tuesday|Sun|Sunday
+Which one is round?|⚽|Football|📦|Box
+Which tells the time?|⏰|Clock|📏|Ruler
+What cuts paper?|✂️|Scissors|🥄|Spoon
+What keeps you dry in rain?|☂️|Umbrella|🕶️|Sunglasses
+Which one flies in the sky?|✈️|Aeroplane|🚢|Ship
+Which travels on water?|🚢|Ship|🚂|Train
+Which runs on rails?|🚂|Train|🚌|Bus
+Cricket is played with a?|🏏|Bat|🏓|Paddle
+Cricket players per side on the field?|11|Eleven|9|Nine
+Football players per side on the field?|11|Eleven|7|Seven
+Which sport uses a shuttlecock?|🏸|Badminton|🎾|Tennis
+Month after June?|Jul|July|May|May
+Coldest season?|❄️|Winter|☀️|Summer
+Blue + yellow paint makes?|🟢|Green|🟣|Purple
+Red + white paint makes?|🌸|Pink|🟠|Orange
+Colour of a ripe tomato?|🔴|Red|🔵|Blue
+Traffic light colour for stop?|🔴|Red|🟢|Green
+What do you sleep on?|🛏️|Bed|🚪|Door
+Which one rings?|🔔|Bell|📘|Book
+What helps you see in the dark?|🔦|Torch|🧦|Socks
+What opens a lock?|🔑|Key|🧽|Sponge
+Which do you call people with?|📱|Phone|🍳|Pan
+What do you wear on your wrist?|⌚|Watch|👒|Hat
+Which one is a vehicle?|🚗|Car|🏠|House
+Opposite of hot?|🧊|Cold|🔥|Warm
+Opposite of up?|⬇️|Down|⬆️|Top
+Which is heavier?|🐘|Elephant|🐁|Mouse
+Which is bigger?|🌍|Earth|🌙|Moon
+Which one is cold?|🧊|Ice|🔥|Fire
+Which is faster?|🚀|Rocket|🚲|Bicycle
+Number after 99?|100|Hundred|90|Ninety
+First letter of the alphabet?|A|A|Z|Z
+`);
+const C=parse(`
+Which one is a fruit?|🍎|Apple|🍌|Banana
+Which animal can swim?|🐟|Fish|🦆|Duck
+A colour on the Bangladesh flag?|🟢|Green|🔴|Red
+Which is an even number?|2|Two|8|Eight
+Which one is a mammal?|🐕|Dog|🐬|Dolphin
+Which one can you eat?|🍕|Pizza|🍚|Rice
+Which one is hot?|🔥|Fire|☀️|Sun
+Which one has wheels?|🚗|Car|🚲|Bicycle
+Which is a planet?|🌍|Earth|🪐|Saturn
+5 + 5 = ?|10|Ten|X|Roman ten
+Which one can fly?|✈️|Aeroplane|🦋|Butterfly
+Which is a vegetable?|🥕|Carrot|🥔|Potato
+Which one lives in the sea?|🐙|Octopus|🐬|Dolphin
+Which is a sport?|⚽|Football|🏏|Cricket
+Which one is a bird?|🦜|Parrot|🦉|Owl
+Which is a musical instrument?|🎹|Piano|🥁|Drum
+Which one is cold?|🧊|Ice|❄️|Snow
+Which one gives light?|💡|Bulb|🕯️|Candle
+Which one is a big cat?|🐅|Tiger|🦁|Lion
+Which is a citrus fruit?|🍋|Lemon|🍊|Orange
+Which is a country in Asia?|🇧🇩|Bangladesh|🇯🇵|Japan
+Which is a shape?|⭕|Circle|⬛|Square
+Half of 10?|5|Five|10÷2|Ten ÷ 2
+Which one is sweet?|🍯|Honey|🍬|Candy
+Which can you drink?|🥛|Milk|🧃|Juice
+Which is a day of the week?|Fri|Friday|Sun|Sunday
+Which is a rainbow colour?|🔴|Red|🟣|Violet
+Which animal has four legs?|🐄|Cow|🐎|Horse
+Which is used for writing?|✏️|Pencil|🖊️|Pen
+Which is a body part?|✋|Hand|🦶|Foot
+Which fruit has seeds?|🍉|Watermelon|🍎|Apple
+Which travels on water?|🚢|Ship|⛵|Sailboat
+Which is a prime number?|2|Two|3|Three
+Which is a city in Bangladesh?|🏙️|Chattogram|🏙️|Sylhet
+Which one is an insect?|🐝|Bee|🦋|Butterfly
+Which one grows on trees?|🥭|Mango|🥥|Coconut
+Which animal lays eggs?|🐔|Hen|🦆|Duck
+Which one is a vehicle?|🚌|Bus|🚂|Train
+`);
+const W=parse(`
+Which one is a vegetable?|🍎|Apple|🍇|Grapes
+Which animal can fly?|🐘|Elephant|🐄|Cow
+2 + 2 = ?|5|Five|22|Twenty-two
+Which lives in the ocean?|🐫|Camel|🐒|Monkey
+Which is a planet?|☀️|Sun|🌙|Moon
+Which one is cold?|🔥|Fire|☕|Hot tea
+Which animal has 3 legs?|🐕|Dog|🐔|Hen
+Hours in a day?|12|Twelve|36|Thirty-six
+Which one is a bird?|🐈|Cat|🐍|Snake
+Capital of Bangladesh?|🏖️|Cox's Bazar|⛰️|Bandarban
+Which one is a fruit?|🥕|Carrot|🧅|Onion
+Which one lays eggs?|🐄|Cow|🐕|Dog
+3 × 4 = ?|7|Seven|10|Ten
+Colour of grass?|🔵|Blue|🟣|Purple
+Which one is a mammal?|🦈|Shark|🐊|Crocodile
+Which has 8 legs?|🐜|Ant|🐝|Bee
+Days in a week?|5|Five|10|Ten
+What do bees make?|🥛|Milk|🧀|Cheese
+Which one is an insect?|🕷️|Spider|🐍|Snake
+Which is the biggest planet?|🌍|Earth|🔴|Mars
+What goes on your feet?|🧤|Gloves|🎩|Hat
+Which one is sweet?|🍋|Lemon|🌶️|Chilli
+Which one is a liquid?|🧱|Brick|🪨|Rock
+National animal of Bangladesh?|🦁|Lion|🐘|Elephant
+Months in a year?|10|Ten|14|Fourteen
+Which tells the time?|📏|Ruler|🥄|Spoon
+Which one is a vehicle?|🏠|House|🌳|Tree
+Which one is round?|📦|Box|📏|Ruler
+Which melts in the sun?|🪨|Rock|🧱|Brick
+10 − 5 = ?|3|Three|15|Fifteen
+Which planet do we live on?|🔴|Mars|🪐|Saturn
+Which day comes after Monday?|Sun|Sunday|Wed|Wednesday
+Which can you drink?|🧱|Brick|📘|Book
+Which animal says "moo"?|🐕|Dog|🐈|Cat
+Which is a musical instrument?|🔨|Hammer|🥄|Spoon
+Which one is fastest?|🐢|Turtle|🐌|Snail
+Legs on a spider?|6|Six|4|Four
+Which one is a sport?|🍕|Pizza|🛏️|Bed
+`);
+const BANK={n:N,c:C,w:W};
+const validId=id=>typeof id==='string'&&/^[ncw]\d{1,3}$/.test(id)&&!!BANK[id[0]][+id.slice(1)];
+const Q=id=>{const r=BANK[id[0]][+id.slice(1)];return{id,k:id[0],t:r[0],a:[r[1],r[2]],b:[r[3],r[4]]}};
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+// No repeats: the host's phone remembers every question it has used and only
+// recycles a pool once it runs out (never reusing the previous round's questions).
+let used={n:[],c:[],w:[]},lastIds=[];
+try{const u=JSON.parse(localStorage.getItem('snap-used')||'null');if(u&&u.n&&u.c&&u.w)used=u}catch(e){}
+function take(k,n,texts){
+  const ok=i=>!used[k].includes(k+i)&&!texts.has(BANK[k][i][0]);
+  let pool=BANK[k].map((_,i)=>i).filter(ok);
+  if(pool.length<n){used[k]=lastIds.filter(id=>id[0]===k);pool=BANK[k].map((_,i)=>i).filter(ok)}
+  const pick=shuffle(pool).slice(0,n).map(i=>k+i);
+  pick.forEach(id=>{used[k].push(id);texts.add(BANK[k][+id.slice(1)][0])});
+  return pick}
+function makeQs(){const texts=new Set();
+  const ids=[...take('c',3,texts),...take('w',3,texts),...take('n',14,texts)];
+  lastIds=ids;try{localStorage.setItem('snap-used',JSON.stringify(used))}catch(e){}
+  return shuffle(ids).map(id=>({id,sw:Math.random()<.5}))}
+// Scoring: right +3, wrong −2, skip/unanswered −1
+function pts(k,p){if(p!=='a'&&p!=='b')return -1;if(k==='c')return 3;if(k==='w')return -2;return p==='a'?3:-2}
+function score(name,qsList,picks,time,all){let base=0,plus=0,minus=0,skips=0;
+  qsList.forEach((q,i)=>{const p=picks[i],v=pts(q.k,p);base+=v;if(v>0)plus++;else if(v<0&&p)minus++;else if(v<0)skips++});
+  time=Math.max(0,Math.min(TIME,+time||TIME));
+  const bonus=all&&plus>=13?Math.max(0,Math.floor((TIME-time)/4)):0;
+  return{name,picks,swaps:qsList.map(q=>q.sw),base,bonus,score:base+bonus,plus,minus,skips,time:+time.toFixed(1),all:!!all}}
+const EMO=/\p{Extended_Pictographic}/u;
+function card(o,side){const g=String(o[0]),fs=EMO.test(g)?92:g.length<=2?104:g.length<=3?78:56;
+  return `<svg viewBox="0 0 200 210" role="img" aria-label="${esc(o[1])}"><rect width="200" height="210" fill="url(#g${side})"/><ellipse cx="100" cy="98" rx="70" ry="66" fill="#fff" opacity=".22"/><ellipse cx="100" cy="150" rx="46" ry="7" fill="#000" opacity=".18"/><text x="100" y="100" font-size="${fs}" font-weight="800" fill="#fff" text-anchor="middle" dominant-baseline="central">${esc(g)}</text><rect x="12" y="166" width="176" height="34" rx="12" fill="#000" opacity=".22"/><text x="100" y="184" font-size="${o[1].length>11?16:20}" font-weight="800" fill="#fff" text-anchor="middle" dominant-baseline="central">${esc(o[1])}</text></svg>`}
+$('#demo').innerHTML=`<div class="pick">${card(['🍎','Apple'],'A')}</div><div class="pick">${card(['🍌','Banana'],'B')}</div>`;
+
+// ---------- state ----------
+let peer=null,isHost=false,code=null,myName='';
+const conns=new Map();      // host: peerId -> {conn,name}
+let hostConn=null;          // player: connection to host
+let lobby=[],round=0,qs=[],mine=null,finals=[],finalsRound=-1,prog={done:[],wait:[]};
+const got=new Map();        // host: 'host' | peerId -> result
+let expected=new Set();
+let playing=false,finishing=false,picks=[],qi=0,t0=0,tick=null,joinTimer=null;
+
+try{$('#nm').value=localStorage.getItem('snap-name')||''}catch(e){}
+const hc=location.hash.slice(1).toUpperCase();if(/^[A-Z]{4}$/.test(hc))$('#jc').value=hc;
+const say=(id,m)=>{$(id).textContent=m||''};
+function show(id){for(const s of ['home','lobby','play','results'])$('#'+s).classList.toggle('hide',s!==id);$('#codeChip').classList.toggle('hide',!code||id==='home');$('#codeChip').textContent=code?'Game '+code:''}
+function needName(){const n=$('#nm').value.trim().slice(0,16);if(!n){say('#hErr','Type your name first.');$('#nm').focus();return null}try{localStorage.setItem('snap-name',n)}catch(e){}return n}
+const cleanName=n=>String(n||'Player').replace(/\s+/g,' ').trim().slice(0,16)||'Player';
+const ready=()=>{if(typeof Peer==='undefined'){say('#hErr','Could not load the online engine. Check your internet and reload.');return false}return true};
+
+// ---------- networking ----------
+function send(c,m){try{if(c&&c.open)c.send(m)}catch(e){}}
+function broadcast(m){for(const {conn} of conns.values())send(conn,m)}
+function sendLobby(){lobby=[myName,...[...conns.values()].map(x=>x.name)];broadcast({t:'lobby',names:lobby});renderLobby()}
+function sendProg(){if(!isHost)return;const nm=k=>k==='host'?myName:(conns.get(k)?.name||'Player');
+  prog={done:[...expected].filter(k=>got.has(k)).map(nm),wait:[...expected].filter(k=>!got.has(k)).map(nm)};broadcast({t:'prog',...prog})}
+
+function create(){if(!ready())return;const n=needName();if(!n)return;myName=n;say('#hErr','');$('#mk').disabled=true;
+  const c=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)]).join('');
+  const p=new Peer(PREFIX+c);
+  p.on('open',()=>{peer=p;isHost=true;code=c;try{location.hash=c}catch(e){}$('#mk').disabled=false;lobby=[myName];show('lobby');renderLobby()});
+  p.on('connection',cn=>{
+    cn.on('open',()=>{conns.set(cn.peer,{conn:cn,name:cleanName(cn.metadata&&cn.metadata.name)});sendLobby();
+      if(finalsRound===round&&finals.length)send(cn,{t:'results',round,list:finals});});
+    cn.on('data',d=>hostData(cn.peer,d));
+    cn.on('close',()=>{conns.delete(cn.peer);expected.delete(cn.peer);sendLobby();checkDone();sendProg();route()});
+    cn.on('error',()=>{});
+  });
+  p.on('error',e=>{if(e.type==='unavailable-id'){p.destroy();create();return}
+    $('#mk').disabled=false;if(!code)say('#hErr','Could not create the game ('+e.type+'). Check your internet and try again.')});
+  p.on('disconnected',()=>{try{p.reconnect()}catch(e){}});
+}
+function join(){if(!ready())return;const n=needName();if(!n)return;myName=n;
+  const c=$('#jc').value.trim().toUpperCase();if(!/^[A-Z]{4}$/.test(c))return say('#hErr','Game codes are 4 letters.');
+  say('#hErr','Joining…');$('#jn').disabled=true;
+  const p=new Peer();
+  const fail=m=>{clearTimeout(joinTimer);try{p.destroy()}catch(e){}$('#jn').disabled=false;say('#hErr',m)};
+  joinTimer=setTimeout(()=>fail('Could not reach that game. Check the code, or try a phone hotspot.'),15000);
+  p.on('open',()=>{const cn=p.connect(PREFIX+c,{reliable:true,metadata:{name:myName}});
+    cn.on('open',()=>{clearTimeout(joinTimer);peer=p;hostConn=cn;isHost=false;code=c;try{location.hash=c}catch(e){}
+      $('#jn').disabled=false;say('#hErr','');lobby=[myName];show('lobby');renderLobby()});
+    cn.on('data',playerData);
+    cn.on('close',()=>{if(hostConn===cn)leave('The host left the game.')});
+  });
+  p.on('error',e=>{if(!hostConn)fail(e.type==='peer-unavailable'?'No game with code '+c+'.':'Could not join ('+e.type+'). Check your internet.')});
+}
+$('#mk').onclick=create;$('#jn').onclick=join;
+$('#jc').addEventListener('keydown',e=>{if(e.key==='Enter')join()});
+
+function hostData(id,d){if(!d||typeof d!=='object')return;
+  if(d.t==='done'&&d.round===round&&expected.has(id)&&!got.has(id)){
+    const pk=Array.from({length:TOTAL},(_,i)=>{const v=Array.isArray(d.picks)?d.picks[i]:null;return v==='a'||v==='b'?v:null});
+    got.set(id,score(conns.get(id)?.name||'Player',qs.map(x=>({...Q(x.id),sw:x.sw})),pk,d.time,!!d.all));
+    sendProg();if(finalsRound===round)reveal();else checkDone();route()}}
+function playerData(d){if(!d||typeof d!=='object')return;
+  if(d.t==='lobby'&&Array.isArray(d.names)){lobby=d.names.map(cleanName);renderLobby()}
+  else if(d.t==='start'&&Array.isArray(d.qs)&&d.qs.length===TOTAL&&d.qs.every(x=>x&&validId(x.id))){
+    round=+d.round||0;qs=d.qs.map(x=>({id:x.id,sw:!!x.sw}));mine=null;finals=[];finalsRound=-1;prog={done:[],wait:[]};startRound()}
+  else if(d.t==='prog'){prog={done:(d.done||[]).map(cleanName),wait:(d.wait||[]).map(cleanName)};if(!playing)renderResults()}
+  else if(d.t==='results'&&Array.isArray(d.list)){finalsRound=+d.round;finals=d.list.filter(r=>r&&Array.isArray(r.picks)).map(r=>({...r,name:cleanName(r.name)}));if(!playing)route()}}
+
+function leave(msg){clearInterval(tick);clearTimeout(joinTimer);playing=false;
+  try{hostConn&&hostConn.close()}catch(e){}for(const {conn} of conns.values()){try{conn.close()}catch(e){}}
+  try{peer&&peer.destroy()}catch(e){}
+  peer=null;hostConn=null;conns.clear();got.clear();expected=new Set();isHost=false;code=null;lobby=[];round=0;qs=[];mine=null;finals=[];finalsRound=-1;
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+  $('#cd').classList.add('hide');show('home');say('#hErr',msg||'')}
+$$('[data-leave]').forEach(b=>b.onclick=()=>leave());
+
+// ---------- host controls ----------
+function newRound(){if(!isHost)return;round++;qs=makeQs();got.clear();finals=[];finalsRound=-1;mine=null;
+  expected=new Set(['host',...conns.keys()]);
+  broadcast({t:'start',round,qs});sendProg();startRound()}
+$('#start').onclick=newRound;$('#again').onclick=newRound;
+function checkDone(){if(!isHost||finalsRound===round||!got.has('host'))return;if([...expected].every(k=>got.has(k)))reveal()}
+function reveal(){if(!isHost)return;finals=[...got.values()].sort((a,b)=>b.score-a.score||a.time-b.time);finalsRound=round;
+  broadcast({t:'results',round,list:finals});route()}
+$('#reveal').onclick=reveal;
+
+function route(){if(!code)return show('home');if(playing)return;
+  if(round===0)return show('lobby'),renderLobby();
+  show('results');renderResults()}
+
+function renderLobby(){$('#lcode').textContent=code||'';
+  $('#lcount').textContent=lobby.length+(lobby.length===1?' player':' players')+' here';
+  $('#lplayers').innerHTML=lobby.map((n,i)=>`<li class="${n===myName?'me':''}">${esc(n)}${i===0?' · host':''}</li>`).join('');
+  $('#start').classList.toggle('hide',!isHost);$('#lwait').classList.toggle('hide',isHost)}
+
+// ---------- playing ----------
+async function startRound(){clearInterval(tick);playing=true;finishing=false;picks=Array(TOTAL).fill(null);qi=0;
+  const R=round;startRound.qs=qs.map(x=>({...Q(x.id),sw:x.sw}));
+  show('play');renderQ(true);
+  const cd=$('#cd');cd.classList.remove('hide');for(const n of [3,2,1]){cd.textContent=n;await new Promise(r=>setTimeout(r,800));if(!playing||round!==R)return}cd.classList.add('hide');
+  t0=performance.now();renderQ(false);
+  tick=setInterval(()=>{const left=Math.max(0,TIME-(performance.now()-t0)/1000);$('#secs').textContent=left.toFixed(1);$('#barFill').style.width=(left/TIME*100)+'%';$('#bar').classList.toggle('low',left<8);if(left<=0)finish()},100)}
+function renderQ(locked){const q=startRound.qs[qi];if(!q)return;
+  const L=q.sw?q.b:q.a,Rt=q.sw?q.a:q.b;
+  $('#qn').textContent=`Question ${qi+1} / ${TOTAL}`;$('#qt').textContent=q.t;
+  $('#opts').innerHTML=`<button class="pick pop" data-s="L" ${locked?'disabled':''}>${card(L,'A')}</button><button class="pick pop" data-s="R" ${locked?'disabled':''}>${card(Rt,'B')}</button>`;
+  $('#skip').disabled=locked;if(locked){$('#secs').textContent=TIME.toFixed(1);$('#barFill').style.width='100%';$('#bar').classList.remove('low')}}
+$('#opts').addEventListener('click',e=>{const b=e.target.closest('.pick');if(!b||b.disabled||!playing||finishing)return;
+  const q=startRound.qs[qi],left=b.dataset.s==='L';picks[qi]=(left!==q.sw)?'a':'b';next()});
+$('#skip').onclick=()=>{if(!playing||finishing)return;picks[qi]=null;next()};
+function next(){qi++;if(qi>=TOTAL)finish();else renderQ(false)}
+function finish(){if(finishing)return;finishing=true;clearInterval(tick);
+  const used=Math.min(TIME,(performance.now()-t0)/1000),all=qi>=TOTAL;
+  mine=score(myName,startRound.qs,picks.slice(),used,all);playing=false;
+  if(isHost){got.set('host',mine);sendProg();if(finalsRound===round)reveal();else checkDone()}
+  else send(hostConn,{t:'done',round,picks:mine.picks,time:mine.time,all});
+  route()}
+
+// ---------- results ----------
+const bd=p=>`${p.plus} right · ${p.minus} wrong · ${p.skips} skipped · +${p.bonus} time bonus · ${p.time}s`;
+function renderResults(){const host=isHost;
+  if(!startRound.qs)startRound.qs=qs.map(x=>({...Q(x.id),sw:x.sw}));
+  $('#mine').classList.toggle('hide',!mine);if(mine){$('#myScore').textContent=mine.score;$('#myBd').textContent=bd(mine)}
+  const rev=finalsRound===round&&round>0;
+  $('#pending').classList.toggle('hide',rev);$('#final').classList.toggle('hide',!rev);
+  $('#reveal').classList.toggle('hide',!host||rev||!mine);$('#again').classList.toggle('hide',!host||!rev);
+  if(!rev){const total=prog.done.length+prog.wait.length;$('#pTitle').textContent=total?`${prog.done.length} of ${total} finished`:'Waiting for other players…';
+    $('#pList').innerHTML=prog.done.map(n=>`<li class="me">${esc(n)} ✓</li>`).join('')+prog.wait.map(n=>`<li>${esc(n)} …</li>`).join('');return}
+  $('#board').innerHTML=finals.map((p,i)=>`<li class="${i===0?'first':''}"><span class="rk">${i+1}</span><span><span class="nm">${esc(p.name)}</span><br><span class="bd">${esc(bd(p))}</span></span><span class="pts">${esc(p.score)}</span></li>`).join('')||'<li>No one finished this round.</li>';
+  const tagFor={c:'Both right',w:'Both wrong',n:''};
+  $('#answers').innerHTML=startRound.qs.map((q,i)=>{const right=q.k==='n'?` — answer: ${esc(q.a[1])}`:'';
+    return `<div class="box qa"><h4>${i+1}. ${esc(q.t)}${tagFor[q.k]?`<span class="tag">${tagFor[q.k]}</span>`:''}<span class="muted" style="font-weight:700">${right}</span></h4><div class="ans">${finals.map(p=>{const pk=p.picks[i],v=pts(q.k,pk),sw=(p.swaps||[])[i]??q.sw;
+      const o=pk==='a'?q.a:pk==='b'?q.b:null,leftSide=o&&((pk==='a')!==sw);
+      return `<span class="p">${esc(p.name)}</span><span class="v">${o?`<span class="dot" style="background:${leftSide?'var(--a)':'var(--b)'}"></span>${esc(o[0])} ${esc(o[1])}`:'<span class="muted">skipped</span>'}</span><span class="d ${v>0?'pos':v<0?'neg':'zero'}">${v>0?'+'+v:v===0?'0':'−'+(-v)}</span>`}).join('')}</div></div>`}).join('')}
+}
+</script>
+</body>
+</html>
